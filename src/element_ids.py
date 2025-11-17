@@ -20,8 +20,8 @@ class DouyinElementIds:
     COMMENT_COUNT_TEXT = 'com.ss.android.ugc.aweme:id/title'  # 评论数显示 (如: "62条评论")
     COMMENT_LIST_CONTAINER = 'com.ss.android.ugc.aweme:id/i8_'  # 评论列表容器 (可滑动获取评论)
     COMMENT_ITEM = 'com.ss.android.ugc.aweme:id/e7w'          # 单条评论内容 (包含评论文本、用户、时间等)
-    COMMENT_INPUT = 'com.ss.android.ugc.aweme:id/eex'         # 评论输入框
-    SEND_TEXT_COMMENT = 'com.ss.android.ugc.aweme:id/ei9'     # 发送评论按钮
+    COMMENT_INPUT = 'com.ss.android.ugc.aweme:id/efx'         # 评论输入框（回复框）
+    SEND_TEXT_COMMENT = 'com.ss.android.ugc.aweme:id/ej5'     # 发送评论按钮
     IMAGE_COMMENT_ICON = 'com.ss.android.ugc.aweme:id/iv_image'  # 图片评论图标
     ALBUM_FIRST_IMAGE = 'com.ss.android.ugc.aweme:id/root_view'  # 相册第一张图片
     SEND_IMAGE_COMMENT = 'com.ss.android.ugc.aweme:id/ei9'    # 发送图片评论

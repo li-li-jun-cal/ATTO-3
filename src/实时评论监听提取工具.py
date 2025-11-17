@@ -40,6 +40,10 @@ class RealtimeCommentMonitor:
         # 配置
         self.timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
 
+        # 滑动偏移量追踪（每次滑动300px）
+        self.current_scroll_offset = 0  # 当前滑动偏移量（滑动次数）
+        self.scroll_step_pixels = 300   # 每次滑动的像素距离
+
     def monitor_and_extract(self, scroll_times=5, interval=1):
         """
         实时监听并提取评论
@@ -65,13 +69,16 @@ class RealtimeCommentMonitor:
                 print("⚠️  评论列表容器未找到")
                 return []
 
-            # 第一次提取（不滑动）
-            print("📍 第 1 次: 提取当前评论...\n")
-            self._extract_current_comments()
+            # 第一次提取（不滑动，偏移量为0）
+            print("📍 第 1 次: 提取当前评论（偏移: 0）...\n")
+            self._extract_current_comments(scroll_offset=0)
 
             # 滑动并提取
             for scroll_idx in range(scroll_times):
-                print(f"↑ 滚动评论 {scroll_idx + 1}/{scroll_times}...", end='', flush=True)
+                # 更新当前滑动偏移量
+                self.current_scroll_offset += 1
+
+                print(f"↑ 滚动评论 {scroll_idx + 1}/{scroll_times}（偏移: {self.current_scroll_offset}）...", end='', flush=True)
 
                 # 直接对评论容器元素进行滚动（最稳定的方案）
                 self.device.drag_comment_list(direction='up', steps=3)
@@ -79,9 +86,9 @@ class RealtimeCommentMonitor:
                 # 等待加载
                 time.sleep(interval)
 
-                # 提取当前屏幕的评论
+                # 提取当前屏幕的评论，记录当前偏移量
                 print(" 提取新评论...\n")
-                self._extract_current_comments()
+                self._extract_current_comments(scroll_offset=self.current_scroll_offset)
 
             # 显示统计
             self._show_summary()
@@ -94,11 +101,14 @@ class RealtimeCommentMonitor:
             traceback.print_exc()
             return self.all_comments
 
-    def _extract_current_comments(self):
+    def _extract_current_comments(self, scroll_offset=0):
         """
         提取当前屏幕上的所有评论
 
         使用 UI 结构解析来精确获取评论的定位信息
+
+        Args:
+            scroll_offset: 当前滑动偏移量（滑动次数）
         """
         try:
             # 获取 UI 层级树
@@ -116,7 +126,7 @@ class RealtimeCommentMonitor:
 
             # 提取每条评论
             for idx, element_info in enumerate(comment_elements, 1):
-                comment_data = self._parse_comment_element(element_info, idx)
+                comment_data = self._parse_comment_element(element_info, idx, scroll_offset)
 
                 # 使用 bounds 作为 key 来判断是否是新评论
                 bounds_key = comment_data['bounds_str']
@@ -125,7 +135,7 @@ class RealtimeCommentMonitor:
                     self.comment_cache[bounds_key] = comment_data
                     self.all_comments.append(comment_data)
 
-                    print(f"    ✓ 新评论 {len(self.all_comments)}: {comment_data['text'][:50]}...")
+                    print(f"    ✓ 新评论 {len(self.all_comments)}: {comment_data['text'][:50]}... (偏移: {scroll_offset})")
                 else:
                     print(f"    ℹ️  重复评论 (已有)")
 
@@ -163,13 +173,14 @@ class RealtimeCommentMonitor:
         search_recursive(root)
         return comment_elements
 
-    def _parse_comment_element(self, element_info, index):
+    def _parse_comment_element(self, element_info, index, scroll_offset=0):
         """
         解析单条评论元素
 
         Args:
             element_info: 元素信息字典
             index: 评论在当前屏幕上的索引
+            scroll_offset: 当前滑动偏移量（滑动次数）
 
         Returns:
             dict: 评论数据
@@ -186,6 +197,7 @@ class RealtimeCommentMonitor:
         comment_data = {
             'id': len(self.all_comments) + 1,
             'index_on_screen': index,
+            'scroll_offset': scroll_offset,  # 记录滑动偏移量
             'text': text,
             'length': len(text) if text else 0,
             'bounds': bounds,

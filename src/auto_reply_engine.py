@@ -26,6 +26,10 @@ class AutoReplyEngine:
         self.locator = locator
         self.logger = logger or logging.getLogger(__name__)
 
+        # 滑动偏移量追踪
+        self.current_scroll_offset = 0  # 当前所在的滑动偏移位置
+        self.scroll_step_pixels = 300   # 每次滑动的像素距离（与评论提取时保持一致）
+
     def reply_to_comment(self, comment_text, reply_text, max_retries=3):
         """
         自动回复一条评论
@@ -237,9 +241,54 @@ class AutoReplyEngine:
             self.logger.error(f"发送失败: {e}")
             return False
 
+    def navigate_to_comment_offset(self, target_offset):
+        """
+        导航到指定的评论偏移位置
+
+        根据当前位置和目标位置的差值，智能选择滑动方向和距离
+
+        Args:
+            target_offset: 目标偏移位置（滑动次数）
+
+        Returns:
+            bool: 是否成功导航
+        """
+        offset_diff = target_offset - self.current_scroll_offset
+
+        if offset_diff == 0:
+            self.logger.info(f"  已在目标位置 (偏移: {target_offset})，无需滑动")
+            return True
+
+        # 计算滑动方向和次数
+        if offset_diff > 0:
+            # 向上滑动
+            direction = 'up'
+            steps_to_scroll = offset_diff
+            self.logger.info(f"  向上滑动 {steps_to_scroll} 次 (从偏移 {self.current_scroll_offset} 到 {target_offset})")
+        else:
+            # 向下滑动
+            direction = 'down'
+            steps_to_scroll = abs(offset_diff)
+            self.logger.info(f"  向下滑动 {steps_to_scroll} 次 (从偏移 {self.current_scroll_offset} 到 {target_offset})")
+
+        # 执行滑动
+        try:
+            for i in range(steps_to_scroll):
+                self.device.drag_comment_list(direction=direction, steps=3)
+                time.sleep(0.5)  # 每次滑动后短暂等待
+
+            # 更新当前位置
+            self.current_scroll_offset = target_offset
+            self.logger.info(f"  ✓ 已导航到偏移位置 {target_offset}")
+            return True
+
+        except Exception as e:
+            self.logger.error(f"  ✗ 导航失败: {e}")
+            return False
+
     def batch_reply(self, matched_comments, wait_between_replies=3, max_replies=None):
         """
-        批量回复多条评论
+        批量回复多条评论（优化版 - 使用智能偏移量导航）
 
         Args:
             matched_comments: 匹配的评论列表
@@ -252,6 +301,10 @@ class AutoReplyEngine:
         results = []
         reply_count = 0
 
+        # 初始化位置 - 假设评论提取完成后，我们在顶部（偏移0）
+        self.current_scroll_offset = 0
+        self.logger.info(f"开始批量回复，初始位置: 偏移 {self.current_scroll_offset}")
+
         for idx, match in enumerate(matched_comments, 1):
             # 检查是否达到最大回复数
             if max_replies and reply_count >= max_replies:
@@ -260,8 +313,24 @@ class AutoReplyEngine:
 
             comment_text = match['comment_text']
             reply_text = match['reply_text']
+            comment_offset = match.get('scroll_offset', 0)  # 获取评论的偏移量
 
-            self.logger.info(f"\n[{idx}/{len(matched_comments)}] 处理评论...")
+            self.logger.info(f"\n[{idx}/{len(matched_comments)}] 处理评论（偏移: {comment_offset}）...")
+
+            # 智能导航到评论位置
+            if not self.navigate_to_comment_offset(comment_offset):
+                self.logger.warning(f"  无法导航到评论位置，跳过")
+                results.append({
+                    'comment': comment_text,
+                    'keyword': match['keyword'],
+                    'reply': reply_text,
+                    'result': {
+                        'success': False,
+                        'reason': '导航失败',
+                        'attempt': 0
+                    },
+                })
+                continue
 
             # 执行回复
             result = self.reply_to_comment(
